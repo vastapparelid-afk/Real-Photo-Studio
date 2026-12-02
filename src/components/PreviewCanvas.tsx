@@ -190,27 +190,6 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center bg-neutral-100 rounded-lg p-0.5">
-            <button
-              type="button"
-              onClick={() => onRotateActive(-90)}
-              className="p-2 text-neutral-700 hover:text-neutral-950 hover:bg-white rounded-md transition-colors cursor-pointer min-h-[32px]"
-              title="Putar foto ke kiri 90°"
-              aria-label="Putar foto ke kiri 90 derajat"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onRotateActive(90)}
-              className="p-2 text-neutral-700 hover:text-neutral-950 hover:bg-white rounded-md transition-colors cursor-pointer min-h-[32px]"
-              title="Putar foto ke kanan 90°"
-              aria-label="Putar foto ke kanan 90 derajat"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
           <button
             type="button"
             onMouseDown={() => setShowOriginal(true)}
@@ -274,6 +253,33 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
             Merender pratinjau...
           </div>
         )}
+      </div>
+
+      {/* Rotation Controls Bar (always visible on desktop, tablet, and mobile) */}
+      <div className="px-4 py-2.5 border-t border-neutral-200 bg-white flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium text-neutral-600">
+          Orientasi Foto {rotation !== 0 ? `(${rotation}°)` : ''}
+        </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => onRotateActive(-90)}
+            className="px-3 py-1.5 text-xs font-medium text-neutral-800 bg-white border border-neutral-300 hover:bg-neutral-50 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer min-h-[36px]"
+            title="Putar foto ke kiri 90°"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Putar Kiri 90°</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onRotateActive(90)}
+            className="px-3 py-1.5 text-xs font-medium text-neutral-800 bg-white border border-neutral-300 hover:bg-neutral-50 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer min-h-[36px]"
+            title="Putar foto ke kanan 90°"
+          >
+            <RotateCw className="w-3.5 h-3.5" />
+            <span>Putar Kanan 90°</span>
+          </button>
+        </div>
       </div>
     </div>
   );
