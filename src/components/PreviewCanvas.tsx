@@ -1,0 +1,181 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Download, CloudUpload, Eye, CopyCheck, Loader2 } from 'lucide-react';
+import { PhotoItem, WatermarkConfig } from '../types/watermark';
+import {
+  ensureFontsLoaded,
+  loadImageElement,
+  renderWatermarkedCanvas,
+} from '../lib/watermarkRenderer';
+
+interface PreviewCanvasProps {
+  photo: PhotoItem | null;
+  config: WatermarkConfig;
+  isSavingToDrive: boolean;
+  onDownloadSingle: () => void;
+  onSaveSingleToDrive: () => void;
+  onApplyMetadataToAll: () => void;
+  totalPhotos: number;
+}
+
+export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
+  photo,
+  config,
+  isSavingToDrive,
+  onDownloadSingle,
+  onSaveSingleToDrive,
+  onApplyMetadataToAll,
+  totalPhotos,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const loadedImageRef = useRef<HTMLImageElement | null>(null);
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [isRendering, setIsRendering] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!photo) {
+      loadedImageRef.current = null;
+      return;
+    }
+
+    const draw = async () => {
+      setIsRendering(true);
+      try {
+        await ensureFontsLoaded(config);
+        const img = await loadImageElement(photo.src);
+        if (cancelled) return;
+        loadedImageRef.current = img;
+
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+
+        if (showOriginal) {
+          canvas.width = img.naturalWidth || img.width;
+          canvas.height = img.naturalHeight || img.height;
+          const ctx = canvas.getContext('2d');
+          ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        } else {
+          renderWatermarkedCanvas(canvas, img, photo.metadata, config);
+        }
+      } catch (err) {
+        console.error('Canvas render error:', err);
+      } finally {
+        if (!cancelled) setIsRendering(false);
+      }
+    };
+
+    draw();
+    return () => {
+      cancelled = true;
+    };
+  }, [photo, config, showOriginal]);
+
+  if (!photo) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center min-h-[340px] border border-dashed border-neutral-300 rounded-xl bg-white p-8 text-center">
+        <p className="font-display text-base font-semibold text-neutral-800">
+          Belum Ada Foto Dipilih
+        </p>
+        <p className="mt-1.5 text-sm text-neutral-500 max-w-sm">
+          Unggah satu atau beberapa foto di bawah untuk memulai pratinjau watermark otomatis.
+        </p>
+      </div>
+    );
+  }
+
+  const sizeKb =
+    photo.fileSizeBytes >= 1024 * 1024
+      ? `${(photo.fileSizeBytes / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.round(photo.fileSizeBytes / 1024)} KB`;
+
+  return (
+    <div className="flex flex-col bg-white border border-neutral-200 rounded-xl overflow-hidden">
+      {/* Top Toolbar */}
+      <div className="px-4 py-3 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3 bg-white">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-neutral-900 truncate max-w-[260px] sm:max-w-sm">
+            {photo.name}
+          </p>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 tabular-nums mt-0.5">
+            <span>
+              {photo.width} × {photo.height} px
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{sizeKb}</span>
+            {photo.metadata.deviceName && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="truncate max-w-[180px]">{photo.metadata.deviceName}</span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onMouseDown={() => setShowOriginal(true)}
+            onMouseUp={() => setShowOriginal(false)}
+            onMouseLeave={() => setShowOriginal(false)}
+            onTouchStart={() => setShowOriginal(true)}
+            onTouchEnd={() => setShowOriginal(false)}
+            className="px-3 py-2 text-xs font-medium text-neutral-700 bg-neutral-100 hover:bg-neutral-200 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer select-none min-h-[36px]"
+            title="Tekan & tahan untuk membandingkan foto asli"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>{showOriginal ? 'Foto Asli' : 'Bandingkan'}</span>
+          </button>
+
+          {totalPhotos > 1 && (
+            <button
+              type="button"
+              onClick={onApplyMetadataToAll}
+              className="px-3 py-2 text-xs font-medium text-neutral-700 bg-white border border-neutral-300 hover:bg-neutral-50 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer min-h-[36px]"
+              title="Salin lokasi & catatan dari foto ini ke semua foto di antrean"
+            >
+              <CopyCheck className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Terapkan Lokasi ke Semua</span>
+              <span className="sm:hidden">Ke Semua</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onDownloadSingle}
+            className="px-3.5 py-2 text-xs font-medium text-neutral-800 bg-white border border-neutral-300 hover:bg-neutral-50 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer min-h-[36px]"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Unduh</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onSaveSingleToDrive}
+            disabled={isSavingToDrive}
+            className="px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60 min-h-[36px]"
+          >
+            {isSavingToDrive ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <CloudUpload className="w-3.5 h-3.5" />
+            )}
+            <span>{isSavingToDrive ? 'Menyimpan...' : 'Simpan ke Drive'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Live Canvas Stage */}
+      <div className="relative bg-neutral-100/80 flex items-center justify-center p-3 sm:p-5 min-h-[280px] sm:min-h-[430px] max-h-[62vh]">
+        <canvas
+          ref={canvasRef}
+          className="max-w-full max-h-[56vh] w-auto h-auto rounded-lg shadow-sm object-contain bg-neutral-200"
+        />
+        {isRendering && (
+          <div className="absolute bottom-3 right-3 px-2.5 py-1 bg-neutral-900/80 text-white text-[11px] rounded-md">
+            Merender pratinjau...
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
