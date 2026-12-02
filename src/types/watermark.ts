@@ -47,6 +47,8 @@ export interface PhotoMetadata {
   customNote: string;
 }
 
+export type PhotoRotation = 0 | 90 | 180 | 270;
+
 export interface PhotoItem {
   id: string;
   name: string;
@@ -54,6 +56,7 @@ export interface PhotoItem {
   width: number;
   height: number;
   fileSizeBytes: number;
+  rotation?: PhotoRotation;
   selectedForBatch: boolean;
   metadata: PhotoMetadata;
   exifLoaded: boolean;

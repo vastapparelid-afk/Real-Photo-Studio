@@ -5,6 +5,7 @@ import {
   BatchExportProgress,
   PhotoItem,
   PhotoMetadata,
+  PhotoRotation,
   WatermarkConfig,
   WatermarkPreset,
 } from './types/watermark';
@@ -315,10 +316,27 @@ export default function App() {
     return `${config.filePrefix}${base}.${ext}`;
   };
 
+  const handleRotateActivePhoto = (deltaDegrees: 90 | -90) => {
+    if (!activePhoto) return;
+    setPhotos((prev) =>
+      prev.map((p) => {
+        if (p.id !== activePhoto.id) return p;
+        const current = p.rotation ?? 0;
+        const next = (((current + deltaDegrees + 360) % 360) as PhotoRotation);
+        return { ...p, rotation: next };
+      })
+    );
+  };
+
   const handleDownloadSingle = async () => {
     if (!activePhoto) return;
     try {
-      const blob = await renderPhotoToBlob(activePhoto.src, activePhoto.metadata, config);
+      const blob = await renderPhotoToBlob(
+        activePhoto.src,
+        activePhoto.metadata,
+        config,
+        activePhoto.rotation ?? 0
+      );
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -342,7 +360,12 @@ export default function App() {
 
     setIsSavingSingleDrive(true);
     try {
-      const blob = await renderPhotoToBlob(activePhoto.src, activePhoto.metadata, config);
+      const blob = await renderPhotoToBlob(
+        activePhoto.src,
+        activePhoto.metadata,
+        config,
+        activePhoto.rotation ?? 0
+      );
       const outName = buildOutputFilename(activePhoto.name);
       await uploadBlobToDrive(
         accessToken,
@@ -414,7 +437,12 @@ export default function App() {
             completed: i,
           }));
 
-          const blob = await renderPhotoToBlob(photo.src, photo.metadata, config);
+          const blob = await renderPhotoToBlob(
+            photo.src,
+            photo.metadata,
+            config,
+            photo.rotation ?? 0
+          );
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
@@ -465,7 +493,12 @@ export default function App() {
           currentFileName: photo.name,
           completed: i,
         }));
-        const blob = await renderPhotoToBlob(photo.src, photo.metadata, config);
+        const blob = await renderPhotoToBlob(
+          photo.src,
+          photo.metadata,
+          config,
+          photo.rotation ?? 0
+        );
         zip.file(makeUniqueOutputFilename(photo.name), blob);
       }
 
@@ -523,7 +556,12 @@ export default function App() {
           currentFileName: photo.name,
           completed: i,
         }));
-        const blob = await renderPhotoToBlob(photo.src, photo.metadata, config);
+        const blob = await renderPhotoToBlob(
+          photo.src,
+          photo.metadata,
+          config,
+          photo.rotation ?? 0
+        );
         const outName = buildOutputFilename(photo.name);
         await uploadBlobToDrive(
           accessToken,
@@ -702,6 +740,7 @@ export default function App() {
                   onDownloadSingle={handleDownloadSingle}
                   onSaveSingleToDrive={handleSaveSingleToDrive}
                   onApplyMetadataToAll={handleApplyMetadataToAll}
+                  onRotateActive={handleRotateActivePhoto}
                   onUploadFiles={handleUploadFiles}
                   onOpenLiveCamera={() => setIsLiveCameraOpen(true)}
                   totalPhotos={photos.length}

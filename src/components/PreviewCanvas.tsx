@@ -1,7 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, CloudUpload, Eye, CopyCheck, Loader2, Upload, Camera } from 'lucide-react';
+import {
+  Download,
+  CloudUpload,
+  Eye,
+  CopyCheck,
+  Loader2,
+  Upload,
+  Camera,
+  RotateCcw,
+  RotateCw,
+} from 'lucide-react';
 import { PhotoItem, WatermarkConfig } from '../types/watermark';
 import {
+  drawBaseImageWithRotation,
   ensureFontsLoaded,
   loadImageElement,
   renderWatermarkedCanvas,
@@ -14,6 +25,7 @@ interface PreviewCanvasProps {
   onDownloadSingle: () => void;
   onSaveSingleToDrive: () => void;
   onApplyMetadataToAll: () => void;
+  onRotateActive: (deltaDegrees: 90 | -90) => void;
   onUploadFiles: (files: FileList | File[]) => void;
   onOpenLiveCamera: () => void;
   totalPhotos: number;
@@ -26,6 +38,7 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   onDownloadSingle,
   onSaveSingleToDrive,
   onApplyMetadataToAll,
+  onRotateActive,
   onUploadFiles,
   onOpenLiveCamera,
   totalPhotos,
@@ -54,14 +67,12 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
 
         const canvas = canvasRef.current;
         if (!canvas) return;
+        const rotation = photo.rotation ?? 0;
 
         if (showOriginal) {
-          canvas.width = img.naturalWidth || img.width;
-          canvas.height = img.naturalHeight || img.height;
-          const ctx = canvas.getContext('2d');
-          ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+          drawBaseImageWithRotation(canvas, img, rotation);
         } else {
-          renderWatermarkedCanvas(canvas, img, photo.metadata, config);
+          renderWatermarkedCanvas(canvas, img, photo.metadata, config, rotation);
         }
       } catch (err) {
         console.error('Canvas render error:', err);
@@ -139,6 +150,11 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
     );
   }
 
+  const rotation = photo.rotation ?? 0;
+  const swapDims = rotation === 90 || rotation === 270;
+  const displayWidth = swapDims ? photo.height : photo.width;
+  const displayHeight = swapDims ? photo.width : photo.height;
+
   const sizeKb =
     photo.fileSizeBytes >= 1024 * 1024
       ? `${(photo.fileSizeBytes / (1024 * 1024)).toFixed(1)} MB`
@@ -154,8 +170,14 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
           </p>
           <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500 tabular-nums mt-0.5">
             <span>
-              {photo.width} × {photo.height} px
+              {displayWidth} × {displayHeight} px
             </span>
+            {rotation !== 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-blue-700 font-medium">{rotation}°</span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span>{sizeKb}</span>
             {photo.metadata.deviceName && (
@@ -168,6 +190,27 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center bg-neutral-100 rounded-lg p-0.5">
+            <button
+              type="button"
+              onClick={() => onRotateActive(-90)}
+              className="p-2 text-neutral-700 hover:text-neutral-950 hover:bg-white rounded-md transition-colors cursor-pointer min-h-[32px]"
+              title="Putar foto ke kiri 90°"
+              aria-label="Putar foto ke kiri 90 derajat"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onRotateActive(90)}
+              className="p-2 text-neutral-700 hover:text-neutral-950 hover:bg-white rounded-md transition-colors cursor-pointer min-h-[32px]"
+              title="Putar foto ke kanan 90°"
+              aria-label="Putar foto ke kanan 90 derajat"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
           <button
             type="button"
             onMouseDown={() => setShowOriginal(true)}

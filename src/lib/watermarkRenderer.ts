@@ -1,4 +1,9 @@
-import { DateFormatOption, PhotoMetadata, WatermarkConfig } from '../types/watermark';
+import {
+  DateFormatOption,
+  PhotoMetadata,
+  PhotoRotation,
+  WatermarkConfig,
+} from '../types/watermark';
 
 const MONTHS_ID = [
   'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
@@ -352,25 +357,49 @@ export async function ensureFontsLoaded(config: WatermarkConfig): Promise<void> 
   }
 }
 
-export function renderWatermarkedCanvas(
+export function drawBaseImageWithRotation(
   canvas: HTMLCanvasElement,
   img: HTMLImageElement,
-  metadata: PhotoMetadata,
-  config: WatermarkConfig
-): void {
-  const width = img.naturalWidth || img.width;
-  const height = img.naturalHeight || img.height;
-  if (!width || !height) return;
+  rotation: PhotoRotation = 0
+): { width: number; height: number } {
+  const rawW = img.naturalWidth || img.width;
+  const rawH = img.naturalHeight || img.height;
+  if (!rawW || !rawH) return { width: 0, height: 0 };
+
+  const swap = rotation === 90 || rotation === 270;
+  const width = swap ? rawH : rawW;
+  const height = swap ? rawW : rawH;
 
   canvas.width = width;
   canvas.height = height;
 
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return { width: 0, height: 0 };
 
-  // Draw base photograph cleanly
   ctx.clearRect(0, 0, width, height);
-  ctx.drawImage(img, 0, 0, width, height);
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  if (rotation !== 0) {
+    ctx.rotate((rotation * Math.PI) / 180);
+  }
+  ctx.drawImage(img, -rawW / 2, -rawH / 2, rawW, rawH);
+  ctx.restore();
+
+  return { width, height };
+}
+
+export function renderWatermarkedCanvas(
+  canvas: HTMLCanvasElement,
+  img: HTMLImageElement,
+  metadata: PhotoMetadata,
+  config: WatermarkConfig,
+  rotation: PhotoRotation = 0
+): void {
+  const { width, height } = drawBaseImageWithRotation(canvas, img, rotation);
+  if (!width || !height) return;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
 
   const minDim = Math.min(width, height);
   const scale = (minDim / 1000) * config.fontScale;
@@ -816,12 +845,13 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
 export async function renderPhotoToBlob(
   src: string,
   metadata: PhotoMetadata,
-  config: WatermarkConfig
+  config: WatermarkConfig,
+  rotation: PhotoRotation = 0
 ): Promise<Blob> {
   await ensureFontsLoaded(config);
   const img = await loadImageElement(src);
   const offscreen = document.createElement('canvas');
-  renderWatermarkedCanvas(offscreen, img, metadata, config);
+  renderWatermarkedCanvas(offscreen, img, metadata, config, rotation);
 
   return new Promise((resolve, reject) => {
     offscreen.toBlob(
