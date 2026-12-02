@@ -1,5 +1,4 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { User } from 'firebase/auth';
 import JSZip from 'jszip';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 import {
@@ -12,9 +11,9 @@ import {
 import {
   BUILTIN_PRESETS,
   DEFAULT_WATERMARK_CONFIG,
-  INITIAL_SAMPLE_PHOTOS,
 } from './lib/defaults';
 import {
+  AuthUserProfile,
   clearAccessToken,
   googleSignIn,
   initAuth,
@@ -45,15 +44,13 @@ interface ToastState {
 
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('studio');
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AuthUserProfile | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [driveFolderId, setDriveFolderId] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
 
-  const [photos, setPhotos] = useState<PhotoItem[]>(INITIAL_SAMPLE_PHOTOS);
-  const [activePhotoId, setActivePhotoId] = useState<string | null>(
-    INITIAL_SAMPLE_PHOTOS[0]?.id || null
-  );
+  const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
   const [config, setConfig] = useState<WatermarkConfig>(DEFAULT_WATERMARK_CONFIG);
 
   const [customPresets, setCustomPresets] = useState<WatermarkPreset[]>([]);
@@ -71,6 +68,7 @@ export default function App() {
   });
 
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [isMapPickerOpen, setIsMapPickerOpen] = useState(false);
   const [isLiveCameraOpen, setIsLiveCameraOpen] = useState(false);
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
@@ -90,19 +88,6 @@ export default function App() {
     const timer = setTimeout(() => setToast(null), 5000);
     return () => clearTimeout(timer);
   }, [toast]);
-
-  // Initialize Firebase Auth listener
-  useEffect(() => {
-    const unsub = initAuth((authUser, token) => {
-      setUser(authUser);
-      setAccessToken(token);
-      if (!authUser || !token) {
-        setDriveFolderId(null);
-        setCustomPresets([]);
-      }
-    });
-    return () => unsub();
-  }, []);
 
   // Bootstrap Drive folder & user presets when signed in with token
   const bootstrapDriveWorkspace = useCallback(
@@ -130,8 +115,24 @@ export default function App() {
     [showToast]
   );
 
+  // Initialize Firebase Auth listener (supports both popup and mobile redirect return)
+  useEffect(() => {
+    const unsub = initAuth((authUser, token) => {
+      setUser(authUser);
+      setAccessToken(token);
+      if (!authUser || !token) {
+        setDriveFolderId(null);
+        if (!authUser) setCustomPresets([]);
+      } else {
+        void bootstrapDriveWorkspace(token);
+      }
+    });
+    return () => unsub();
+  }, [bootstrapDriveWorkspace]);
+
   const handleGoogleSignIn = async () => {
     setIsSigningIn(true);
+    setAuthError(null);
     try {
       const { user: loggedInUser, accessToken: token } = await googleSignIn();
       setUser(loggedInUser);
@@ -143,7 +144,9 @@ export default function App() {
       );
     } catch (err: any) {
       if (err?.code !== 'auth/popup-closed-by-user') {
-        showToast('error', err?.message || 'Gagal masuk menggunakan akun Google.');
+        const msg = err?.message || 'Gagal masuk menggunakan akun Google.';
+        setAuthError(msg);
+        showToast('error', msg);
       }
     } finally {
       setIsSigningIn(false);
@@ -239,7 +242,6 @@ export default function App() {
           width,
           height,
           fileSizeBytes: file.size,
-          isSample: false,
           selectedForBatch: true,
           exifLoaded: true,
           metadata,
@@ -269,7 +271,6 @@ export default function App() {
       width: payload.width,
       height: payload.height,
       fileSizeBytes: payload.file.size,
-      isSample: false,
       selectedForBatch: true,
       exifLoaded: true,
       metadata: payload.metadata,
@@ -285,7 +286,7 @@ export default function App() {
   const handleRemovePhoto = (id: string) => {
     setPhotos((prev) => {
       const target = prev.find((p) => p.id === id);
-      if (target && !target.isSample && target.src.startsWith('blob:')) {
+      if (target && target.src.startsWith('blob:')) {
         URL.revokeObjectURL(target.src);
       }
       const next = prev.filter((p) => p.id !== id);
@@ -370,6 +371,82 @@ export default function App() {
     const targets = photos.filter((p) => p.selectedForBatch);
     if (targets.length === 0) return;
 
+    const downloadMode = config.batchDownloadMode || 'individual';
+    const usedNames = new Set<string>();
+    const makeUniqueOutputFilename = (originalName: string) => {
+      const candidate = buildOutputFilename(originalName);
+      if (!usedNames.has(candidate)) {
+        usedNames.add(candidate);
+        return candidate;
+      }
+      const dotIdx = candidate.lastIndexOf('.');
+      const stem = dotIdx >= 0 ? candidate.slice(0, dotIdx) : candidate;
+      const ext = dotIdx >= 0 ? candidate.slice(dotIdx) : '';
+      let counter = 2;
+      let unique = `${stem}_${counter}${ext}`;
+      while (usedNames.has(unique)) {
+        counter++;
+        unique = `${stem}_${counter}${ext}`;
+      }
+      usedNames.add(unique);
+      return unique;
+    };
+
+    if (downloadMode === 'individual') {
+      setBatchProgress({
+        total: targets.length,
+        completed: 0,
+        currentFileName: targets[0].name,
+        status: 'processing',
+        destination: 'individual',
+        uploadedCount: 0,
+      });
+
+      let lastOutName = '';
+      try {
+        for (let i = 0; i < targets.length; i++) {
+          const photo = targets[i];
+          const outName = makeUniqueOutputFilename(photo.name);
+          lastOutName = outName;
+          setBatchProgress((prev) => ({
+            ...prev,
+            currentFileName: outName,
+            completed: i,
+          }));
+
+          const blob = await renderPhotoToBlob(photo.src, photo.metadata, config);
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = outName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+          if (i < targets.length - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 280));
+          }
+        }
+
+        setBatchProgress({
+          total: targets.length,
+          completed: targets.length,
+          currentFileName: targets.length === 1 ? lastOutName : '',
+          status: 'done',
+          destination: 'individual',
+          uploadedCount: targets.length,
+        });
+      } catch (err: any) {
+        setBatchProgress((prev) => ({
+          ...prev,
+          status: 'error',
+          errorMessage: err?.message || 'Gagal mengunduh foto.',
+        }));
+      }
+      return;
+    }
+
     setBatchProgress({
       total: targets.length,
       completed: 0,
@@ -389,7 +466,7 @@ export default function App() {
           completed: i,
         }));
         const blob = await renderPhotoToBlob(photo.src, photo.metadata, config);
-        zip.file(buildOutputFilename(photo.name), blob);
+        zip.file(makeUniqueOutputFilename(photo.name), blob);
       }
 
       const zipBlob = await zip.generateAsync({ type: 'blob' });
@@ -400,7 +477,7 @@ export default function App() {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
 
       setBatchProgress({
         total: targets.length,
@@ -573,6 +650,25 @@ export default function App() {
         selectedCount={selectedCount}
       />
 
+      {authError && (
+        <div className="bg-red-50 border-b border-red-200 text-red-800 px-4 py-2.5 text-xs flex items-center justify-between gap-3">
+          <div className="max-w-[1440px] mx-auto w-full flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+              <span>{authError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAuthError(null)}
+              className="p-1 text-red-500 hover:text-red-800 cursor-pointer shrink-0"
+              aria-label="Tutup pesan error login"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Toast Notification */}
       {toast && (
         <div className="fixed bottom-4 right-4 z-50 max-w-sm bg-neutral-900 text-white px-4 py-3 rounded-xl shadow-lg flex items-start gap-2.5 text-xs">
@@ -606,6 +702,8 @@ export default function App() {
                   onDownloadSingle={handleDownloadSingle}
                   onSaveSingleToDrive={handleSaveSingleToDrive}
                   onApplyMetadataToAll={handleApplyMetadataToAll}
+                  onUploadFiles={handleUploadFiles}
+                  onOpenLiveCamera={() => setIsLiveCameraOpen(true)}
                   totalPhotos={photos.length}
                 />
 

@@ -9,6 +9,7 @@ import {
   Check,
 } from 'lucide-react';
 import {
+  BatchDownloadMode,
   BatchExportProgress,
   ExportFormat,
   PhotoItem,
@@ -48,6 +49,8 @@ export const BatchExportView: React.FC<BatchExportViewProps> = ({
   const selectedPhotos = photos.filter((p) => p.selectedForBatch);
   const allSelected = photos.length > 0 && selectedPhotos.length === photos.length;
   const isBusy = progress.status === 'processing';
+  const downloadMode = config.batchDownloadMode || 'individual';
+  const formatExtLabel = config.exportFormat === 'image/png' ? 'PNG' : 'JPEG';
   const pct =
     progress.total > 0 ? Math.round((progress.completed / progress.total) * 100) : 0;
 
@@ -76,10 +79,21 @@ export const BatchExportView: React.FC<BatchExportViewProps> = ({
             type="button"
             onClick={onStartBatchZip}
             disabled={isBusy || selectedPhotos.length === 0}
-            className="px-4 py-2.5 text-xs font-semibold text-neutral-800 bg-white border border-neutral-300 hover:bg-neutral-50 rounded-lg transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 min-h-[40px]"
+            className="px-4 py-2.5 text-xs font-semibold text-neutral-800 bg-white border border-neutral-300 hover:bg-neutral-50 rounded-lg transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 min-h-[40px] whitespace-nowrap shrink-0"
           >
-            <Download className="w-4 h-4" />
-            <span>Unduh ZIP ({selectedPhotos.length})</span>
+            {isBusy &&
+            (progress.destination === 'zip' || progress.destination === 'individual') ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+            <span>
+              {downloadMode === 'zip'
+                ? `Unduh ZIP (${selectedPhotos.length})`
+                : selectedPhotos.length === 1
+                ? `Unduh Foto (${formatExtLabel})`
+                : `Unduh Per File (${selectedPhotos.length})`}
+            </span>
           </button>
 
           {isDriveConnected ? (
@@ -87,7 +101,7 @@ export const BatchExportView: React.FC<BatchExportViewProps> = ({
               type="button"
               onClick={onStartBatchDrive}
               disabled={isBusy || selectedPhotos.length === 0}
-              className="px-4 py-2.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 min-h-[40px]"
+              className="px-4 py-2.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 min-h-[40px] whitespace-nowrap shrink-0"
             >
               {isBusy && progress.destination === 'drive' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -100,7 +114,7 @@ export const BatchExportView: React.FC<BatchExportViewProps> = ({
             <button
               type="button"
               onClick={onConnectDrive}
-              className="px-4 py-2.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors flex items-center gap-2 cursor-pointer min-h-[40px]"
+              className="px-4 py-2.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors flex items-center gap-2 cursor-pointer min-h-[40px] whitespace-nowrap shrink-0"
             >
               <CloudUpload className="w-4 h-4" />
               <span>Hubungkan Google Drive</span>
@@ -129,6 +143,10 @@ export const BatchExportView: React.FC<BatchExportViewProps> = ({
                   : progress.status === 'done'
                   ? progress.destination === 'drive'
                     ? `${progress.uploadedCount} foto berhasil disimpan ke folder Marka Studio di Google Drive (${userEmail}).`
+                    : progress.destination === 'individual'
+                    ? progress.total === 1 && progress.currentFileName
+                      ? `Foto "${progress.currentFileName}" berhasil diunduh sesuai pengaturan ekspor.`
+                      : `${progress.completed} foto (${formatExtLabel}) berhasil diunduh per file.`
                     : `${progress.completed} foto berhasil dikemas dalam file ZIP.`
                   : progress.errorMessage || 'Terjadi kesalahan saat memproses batch.'}
               </span>
@@ -158,6 +176,41 @@ export const BatchExportView: React.FC<BatchExportViewProps> = ({
           <h2 className="font-display text-base font-semibold text-neutral-900">
             Pengaturan Ekspor
           </h2>
+
+          <div>
+            <label className="block text-xs font-medium text-neutral-600 mb-1.5">
+              Metode Unduh
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  {
+                    id: 'individual',
+                    label: `Per File (.${config.exportFormat === 'image/png' ? 'png' : 'jpg'})`,
+                  },
+                  { id: 'zip', label: 'Arsip ZIP (.zip)' },
+                ] as { id: BatchDownloadMode; label: string }[]
+              ).map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => onUpdateConfig({ batchDownloadMode: mode.id })}
+                  className={`py-2 px-3 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                    downloadMode === mode.id
+                      ? 'border-blue-700 bg-blue-50 text-blue-800 font-semibold'
+                      : 'border-neutral-200 text-neutral-700 hover:bg-neutral-50'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-neutral-500 mt-1.5 leading-relaxed">
+              {downloadMode === 'individual'
+                ? `Setiap foto diunduh terpisah dalam format ${formatExtLabel} sesuai pengaturan di bawah.`
+                : `Seluruh foto (${formatExtLabel}) dikemas menjadi satu berkas .zip.`}
+            </p>
+          </div>
 
           <div>
             <label className="block text-xs font-medium text-neutral-600 mb-1.5">

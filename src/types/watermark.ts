@@ -34,6 +34,8 @@ export type DateFormatOption =
 
 export type ExportFormat = 'image/jpeg' | 'image/png';
 
+export type BatchDownloadMode = 'individual' | 'zip';
+
 export interface PhotoMetadata {
   locationName: string;
   addressDetail: string;
@@ -52,7 +54,6 @@ export interface PhotoItem {
   width: number;
   height: number;
   fileSizeBytes: number;
-  isSample?: boolean;
   selectedForBatch: boolean;
   metadata: PhotoMetadata;
   exifLoaded: boolean;
@@ -99,6 +100,7 @@ export interface WatermarkConfig {
   exportFormat: ExportFormat;
   exportQuality: number; // 0.7 to 1.0
   filePrefix: string;
+  batchDownloadMode: BatchDownloadMode;
 }
 
 export interface WatermarkPreset {
@@ -125,7 +127,7 @@ export interface BatchExportProgress {
   completed: number;
   currentFileName: string;
   status: 'idle' | 'processing' | 'done' | 'error';
-  destination: 'zip' | 'drive';
+  destination: 'individual' | 'zip' | 'drive';
   errorMessage?: string;
   uploadedCount: number;
 }

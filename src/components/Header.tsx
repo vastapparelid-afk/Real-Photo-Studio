@@ -1,13 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { User } from 'firebase/auth';
 import { LogOut, RefreshCw, ChevronDown } from 'lucide-react';
+import { AuthUserProfile } from '../lib/googleAuth';
 
 export type ActiveView = 'studio' | 'batch' | 'drive';
 
 interface HeaderProps {
   activeView: ActiveView;
   onChangeView: (view: ActiveView) => void;
-  user: User | null;
+  user: AuthUserProfile | null;
   hasDriveToken: boolean;
   isSigningIn: boolean;
   onGoogleSignIn: () => void;
@@ -47,7 +47,7 @@ export const Header: React.FC<HeaderProps> = ({
           onClick={() => onChangeView('studio')}
           className="font-display text-lg font-bold tracking-tight text-neutral-900 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 rounded"
         >
-          Marka Studio
+          Real Photo Studio
         </button>
 
         {/* Zone 2: Clean Single-Line Navigation Links */}
@@ -72,7 +72,7 @@ export const Header: React.FC<HeaderProps> = ({
                 : 'border-transparent text-neutral-600 hover:text-neutral-900'
             }`}
           >
-            Proses Massal ({selectedCount})
+            Download Results ({selectedCount})
           </button>
           <button
             type="button"

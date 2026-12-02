@@ -1,6 +1,11 @@
 {
-  "name": "Marka Studio",
+  "name": "Real Photo Studio",
   "description": "Aplikasi watermark foto otomatis dengan kustomisasi keterangan lokasi peta, tanggal, perangkat, tata letak, font, transparansi, proses massal, dan penyimpanan Google Drive per akun.",
-  "requestFramePermissions": ["geolocation", "camera"],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "requestFramePermissions": [
+    "geolocation",
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

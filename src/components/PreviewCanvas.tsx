@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, CloudUpload, Eye, CopyCheck, Loader2 } from 'lucide-react';
+import { Download, CloudUpload, Eye, CopyCheck, Loader2, Upload, Camera } from 'lucide-react';
 import { PhotoItem, WatermarkConfig } from '../types/watermark';
 import {
   ensureFontsLoaded,
@@ -14,6 +14,8 @@ interface PreviewCanvasProps {
   onDownloadSingle: () => void;
   onSaveSingleToDrive: () => void;
   onApplyMetadataToAll: () => void;
+  onUploadFiles: (files: FileList | File[]) => void;
+  onOpenLiveCamera: () => void;
   totalPhotos: number;
 }
 
@@ -24,12 +26,16 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
   onDownloadSingle,
   onSaveSingleToDrive,
   onApplyMetadataToAll,
+  onUploadFiles,
+  onOpenLiveCamera,
   totalPhotos,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const loadedImageRef = useRef<HTMLImageElement | null>(null);
+  const emptyInputRef = useRef<HTMLInputElement>(null);
   const [showOriginal, setShowOriginal] = useState(false);
   const [isRendering, setIsRendering] = useState(false);
+  const [isDraggingEmpty, setIsDraggingEmpty] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,13 +78,63 @@ export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({
 
   if (!photo) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center min-h-[340px] border border-dashed border-neutral-300 rounded-xl bg-white p-8 text-center">
-        <p className="font-display text-base font-semibold text-neutral-800">
-          Belum Ada Foto Dipilih
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDraggingEmpty(true);
+        }}
+        onDragLeave={() => setIsDraggingEmpty(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDraggingEmpty(false);
+          if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            onUploadFiles(e.dataTransfer.files);
+          }
+        }}
+        className={`flex-1 flex flex-col items-center justify-center min-h-[380px] border border-dashed rounded-xl bg-white p-8 text-center transition-colors ${
+          isDraggingEmpty ? 'border-blue-700 bg-blue-50/40' : 'border-neutral-300'
+        }`}
+      >
+        <input
+          ref={emptyInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={(e) => {
+            if (e.target.files && e.target.files.length > 0) {
+              onUploadFiles(e.target.files);
+              e.target.value = '';
+            }
+          }}
+          className="hidden"
+        />
+        <div className="w-12 h-12 rounded-xl bg-neutral-100 text-neutral-600 flex items-center justify-center mb-4">
+          <Upload className="w-6 h-6" />
+        </div>
+        <p className="font-display text-lg font-semibold text-neutral-900">
+          Mulai dengan Foto Anda
         </p>
-        <p className="mt-1.5 text-sm text-neutral-500 max-w-sm">
-          Unggah satu atau beberapa foto di bawah untuk memulai pratinjau watermark otomatis.
+        <p className="mt-1.5 text-sm text-neutral-500 max-w-md leading-relaxed">
+          Seret dan lepas foto ke area ini, pilih dari perangkat, atau ambil foto langsung menggunakan kamera live dengan lokasi GPS & detail perangkat otomatis.
         </p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => emptyInputRef.current?.click()}
+            className="px-4 py-2.5 text-xs font-semibold text-neutral-800 bg-white border border-neutral-300 hover:bg-neutral-50 rounded-lg transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap min-h-[40px]"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Unggah Foto</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenLiveCamera}
+            className="px-4 py-2.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap min-h-[40px]"
+          >
+            <Camera className="w-4 h-4" />
+            <span>Buka Kamera Live</span>
+          </button>
+        </div>
       </div>
     );
   }

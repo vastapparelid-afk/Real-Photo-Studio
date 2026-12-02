@@ -1,4 +1,4 @@
-import { PhotoItem, WatermarkConfig, WatermarkPreset } from '../types/watermark';
+import { WatermarkConfig, WatermarkPreset } from '../types/watermark';
 
 export const DEFAULT_WATERMARK_CONFIG: WatermarkConfig = {
   template: 'editorial-card',
@@ -36,6 +36,7 @@ export const DEFAULT_WATERMARK_CONFIG: WatermarkConfig = {
   exportFormat: 'image/jpeg',
   exportQuality: 0.94,
   filePrefix: 'marka_',
+  batchDownloadMode: 'individual',
 };
 
 export const BUILTIN_PRESETS: WatermarkPreset[] = [
@@ -126,72 +127,6 @@ export const BUILTIN_PRESETS: WatermarkPreset[] = [
       textShadowStrength: 0.2,
       fontFamily: 'JetBrains Mono',
       fontScale: 0.95,
-    },
-  },
-];
-
-export const INITIAL_SAMPLE_PHOTOS: PhotoItem[] = [
-  {
-    id: 'sample-1',
-    name: 'jakarta-skyline-survey.jpg',
-    src: '/src/assets/images/sample_architecture_jakarta_1796183692410.jpg',
-    width: 1408,
-    height: 1056,
-    fileSizeBytes: 842000,
-    isSample: true,
-    selectedForBatch: true,
-    exifLoaded: true,
-    metadata: {
-      locationName: 'Senayan, Jakarta Selatan',
-      addressDetail: 'Jl. Jend. Sudirman Kav. 52-53, DKI Jakarta, Indonesia',
-      latitude: -6.225014,
-      longitude: 106.809547,
-      dateTimeIso: '2026-11-28T17:18',
-      deviceName: 'iPhone 16 Pro',
-      lensInfo: '24mm · f/1.78 · ISO 64',
-      customNote: 'Dokumentasi Proyek Arsitektur',
-    },
-  },
-  {
-    id: 'sample-2',
-    name: 'inspeksi-jembatan-barat.jpg',
-    src: '/src/assets/images/sample_field_survey_1796183692843.jpg',
-    width: 1408,
-    height: 1056,
-    fileSizeBytes: 916000,
-    isSample: true,
-    selectedForBatch: true,
-    exifLoaded: true,
-    metadata: {
-      locationName: 'Padalarang, Bandung Barat',
-      addressDetail: 'Koridor Jembatan Citarum, Jawa Barat, Indonesia',
-      latitude: -6.845312,
-      longitude: 107.472819,
-      dateTimeIso: '2026-11-29T10:42',
-      deviceName: 'Canon EOS R6 Mark II',
-      lensInfo: '35mm · f/5.6 · ISO 200',
-      customNote: 'Laporan Inspeksi Lapangan',
-    },
-  },
-  {
-    id: 'sample-3',
-    name: 'sunrise-bromo-tengger.jpg',
-    src: '/src/assets/images/sample_mountain_trail_1796183692344.jpg',
-    width: 1408,
-    height: 792,
-    fileSizeBytes: 764000,
-    isSample: true,
-    selectedForBatch: false,
-    exifLoaded: true,
-    metadata: {
-      locationName: 'Tosari, Pasuruan',
-      addressDetail: 'Taman Nasional Bromo Tengger Semeru, Jawa Timur',
-      latitude: -7.942493,
-      longitude: 112.953012,
-      dateTimeIso: '2026-12-01T05:34',
-      deviceName: 'Fujifilm X-T5',
-      lensInfo: '18mm · f/4.0 · ISO 160',
-      customNote: 'Ekspedisi Survei Topografi',
     },
   },
 ];
