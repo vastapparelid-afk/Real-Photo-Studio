@@ -49,12 +49,15 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isStartingCamera, setIsStartingCamera] = useState(false);
+  const [videoDims, setVideoDims] = useState<{ width: number; height: number } | null>(null);
+  const [resolvedFacing, setResolvedFacing] = useState<'environment' | 'user' | null>(null);
 
   // Live Clock
   const [now, setNow] = useState<Date>(() => new Date());
 
   // Live Device Info
   const [deviceName, setDeviceName] = useState<string>('Mendeteksi perangkat...');
+  const [baseCameraSpec, setBaseCameraSpec] = useState<string>('Live Camera');
   const [cameraSpec, setCameraSpec] = useState<string>('Live Camera');
 
   // Live GPS & Location
@@ -79,6 +82,8 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    setVideoDims(null);
+    setResolvedFacing(null);
   }, []);
 
   // Tick live clock every second while modal is open
@@ -89,7 +94,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
     return () => clearInterval(id);
   }, [open]);
 
-  // Start / restart camera stream
+  // Start / restart camera stream using native sensor aspect ratio
   const startCamera = useCallback(async () => {
     if (!open) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -104,22 +109,34 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
     stopActiveStream();
 
     try {
-      const videoConstraint: MediaTrackConstraints = selectedDeviceId
+      const primaryConstraint: MediaTrackConstraints = selectedDeviceId
         ? {
             deviceId: { exact: selectedDeviceId },
             width: { ideal: 1920 },
-            height: { ideal: 1080 },
           }
         : {
             facingMode: { ideal: facingMode },
             width: { ideal: 1920 },
-            height: { ideal: 1080 },
           };
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: videoConstraint,
-        audio: false,
-      });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: primaryConstraint,
+          audio: false,
+        });
+      } catch (firstErr: any) {
+        if (firstErr?.name === 'NotAllowedError') {
+          throw firstErr;
+        }
+        // Fallback without width hint so strict mobile/webcam drivers use native defaults
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: selectedDeviceId
+            ? { deviceId: { exact: selectedDeviceId } }
+            : { facingMode },
+          audio: false,
+        });
+      }
 
       streamRef.current = stream;
       if (videoRef.current) {
@@ -129,14 +146,22 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
 
       const activeTrack = stream.getVideoTracks()[0];
       const trackSettings = activeTrack?.getSettings();
-      const resText =
-        trackSettings?.width && trackSettings?.height
-          ? `${trackSettings.width}×${trackSettings.height}`
-          : '';
+      const trackFacing =
+        trackSettings?.facingMode === 'user' || trackSettings?.facingMode === 'environment'
+          ? trackSettings.facingMode
+          : null;
+      setResolvedFacing(trackFacing);
 
       const devInfo = await detectDetailedDeviceName(activeTrack?.label);
       setDeviceName(devInfo.deviceName);
-      setCameraSpec(resText ? `${devInfo.cameraSpec} · ${resText}` : devInfo.cameraSpec);
+      setBaseCameraSpec(devInfo.cameraSpec);
+
+      if (trackSettings?.width && trackSettings?.height) {
+        setVideoDims({ width: trackSettings.width, height: trackSettings.height });
+        setCameraSpec(`${devInfo.cameraSpec} · ${trackSettings.width}×${trackSettings.height}`);
+      } else {
+        setCameraSpec(devInfo.cameraSpec);
+      }
 
       // Enumerate available cameras once permission is granted
       const allDevs = await navigator.mediaDevices.enumerateDevices();
@@ -217,6 +242,18 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
 
   if (!open) return null;
 
+  const syncVideoDimensions = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    setVideoDims((prev) => (prev && prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+    setCameraSpec(`${baseCameraSpec} · ${w}×${h}`);
+  };
+
+  const isFrontMirrored =
+    resolvedFacing === 'user' || (facingMode === 'user' && !selectedDeviceId);
+
   const handleToggleFacing = () => {
     setSelectedDeviceId('');
     setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
@@ -234,7 +271,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    if (facingMode === 'user' && !selectedDeviceId) {
+    if (isFrontMirrored) {
       ctx.translate(w, 0);
       ctx.scale(-1, 1);
     }
@@ -313,21 +350,25 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-3xl bg-white border border-neutral-200 rounded-xl overflow-hidden shadow-2xl flex flex-col max-h-[94vh]">
+      <div className="w-full max-w-3xl bg-white border border-neutral-200 rounded-xl overflow-hidden shadow-2xl flex flex-col max-h-[96dvh]">
         {/* Header */}
-        <div className="px-4 py-3 border-b border-neutral-200 flex items-center justify-between gap-3">
-          <div>
+        <div className="px-4 py-3 border-b border-neutral-200 flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
             <h2 className="font-display text-sm sm:text-base font-bold text-neutral-900">
               Kamera Langsung (HP & Webcam)
             </h2>
-            <p className="text-[11px] text-neutral-500">
-              Mengambil foto real-life dengan perangkat, cuaca live, waktu, dan lokasi GPS otomatis.
+            <p className="text-[11px] text-neutral-500 truncate">
+              {videoDims
+                ? `Skala asli kamera: ${videoDims.width} × ${videoDims.height} px (${
+                    videoDims.height > videoDims.width ? 'Potret' : 'Lanskap'
+                  })`
+                : 'Mengambil foto real-life dengan perangkat, cuaca live, waktu, dan lokasi GPS otomatis.'}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 cursor-pointer"
+            className="p-2 rounded-lg text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 cursor-pointer shrink-0"
             aria-label="Tutup kamera"
           >
             <X className="w-4 h-4" />
@@ -335,7 +376,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
         </div>
 
         {/* Camera Viewfinder */}
-        <div className="relative bg-neutral-950 flex-1 min-h-[280px] sm:min-h-[380px] flex items-center justify-center overflow-hidden">
+        <div className="relative bg-neutral-950 flex-1 min-h-[240px] flex items-center justify-center overflow-hidden p-1.5 sm:p-3">
           {cameraError ? (
             <div className="p-6 text-center max-w-md space-y-4">
               <Camera className="w-8 h-8 text-neutral-400 mx-auto" />
@@ -359,27 +400,34 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
               </div>
             </div>
           ) : (
-            <>
+            <div className="relative flex items-center justify-center max-w-full max-h-[58dvh]">
               <video
                 ref={videoRef}
                 autoPlay
                 playsInline
                 muted
-                className={`w-full h-full max-h-[55vh] object-cover ${
-                  facingMode === 'user' && !selectedDeviceId ? '-scale-x-100' : ''
+                onLoadedMetadata={syncVideoDimensions}
+                onResize={syncVideoDimensions}
+                style={
+                  videoDims
+                    ? { aspectRatio: `${videoDims.width} / ${videoDims.height}` }
+                    : undefined
+                }
+                className={`block max-w-full max-h-[58dvh] w-auto h-auto object-contain rounded-md bg-black ${
+                  isFrontMirrored ? '-scale-x-100' : ''
                 }`}
               />
 
               {isStartingCamera && (
-                <div className="absolute inset-0 bg-neutral-950/75 flex items-center justify-center gap-2 text-xs text-white">
+                <div className="absolute inset-0 bg-neutral-950/75 flex items-center justify-center gap-2 text-xs text-white rounded-md">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>Mengaktifkan kamera...</span>
                 </div>
               )}
 
               {/* Live Telemetry HUD Overlay */}
-              <div className="absolute bottom-3 left-3 right-3 bg-neutral-950/70 backdrop-blur-xs border border-white/15 rounded-lg p-3 text-white space-y-1 pointer-events-none">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="absolute bottom-2.5 left-2.5 right-2.5 bg-neutral-950/70 backdrop-blur-xs border border-white/15 rounded-lg p-2.5 text-white space-y-1 pointer-events-none">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
                   <span className="font-semibold flex items-center gap-1.5 truncate">
                     <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                     <span className="truncate">{locationName}</span>
@@ -408,7 +456,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
                   )}
                 </div>
               </div>
-            </>
+            </div>
           )}
 
           {/* Native Mobile Camera Input Fallback */}
